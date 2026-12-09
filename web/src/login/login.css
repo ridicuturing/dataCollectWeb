@@ -1,3 +1,8 @@
+/* tile-full 原本定义在 lol.css，登录页未引入，这里补齐 */
+.login .tile-full { grid-column: 1 / -1; }
+.login .tile-full .bezel-core { padding: 36px; }
+.login .tile-full h2 { margin: 14px 0 24px; font-size: 22px; letter-spacing: -.03em; }
+
 .login input {
   width: 100%;
   max-width: 420px;
