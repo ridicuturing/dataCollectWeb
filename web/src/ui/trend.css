@@ -1,0 +1,22 @@
+.trend-chart { position: relative; }
+.trend-chart svg { display: block; width: 100%; height: 150px; cursor: crosshair; }
+.trend-chart.compact svg { height: 96px; }
+.trend-empty { margin: 20px 0 0; color: var(--muted); font-size: 13px; }
+.trend-axis { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 11px; }
+.trend-tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 12px 24px -14px rgba(22, 24, 29, .6);
+}
+.trend-tip strong { font-size: 15px; }
+.trend-tip span { color: rgba(255, 255, 255, .72); }
