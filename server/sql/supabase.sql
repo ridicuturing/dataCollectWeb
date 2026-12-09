@@ -155,6 +155,19 @@ as $$
 $$;
 grant execute on function public.datacollect_key_ok() to anon, authenticated;
 
+-- 邮箱白名单同样通过 security definer 读取，避免匿名请求被表权限拦住
+create or replace function public.datacollect_email_ok()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select auth.uid() is not null
+    and exists (select 1 from allowed_users where email = auth.email())
+$$;
+grant execute on function public.datacollect_email_ok() to anon, authenticated;
+
 alter table players enable row level security;
 alter table player_matches enable row level security;
 alter table snapshots enable row level security;
@@ -188,7 +201,7 @@ begin
       create policy invited_read on %I for select to anon, authenticated
       using (
         public.datacollect_key_ok()
-        or (auth.uid() is not null and exists (select 1 from allowed_users where email = auth.email()))
+        or public.datacollect_email_ok()
       )
     $p$, t);
   end loop;
