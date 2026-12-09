@@ -10,32 +10,76 @@ const anonKey = env?.VITE_SUPABASE_ANON_KEY
 /** 配置了两项环境变量时进入云端只读模式；否则保持原来的本地 API */
 export const isCloud = Boolean(url && anonKey)
 
-export const supabase: SupabaseClient | null = isCloud
-  ? createClient(url!, anonKey!, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-    })
-  : null
+const KEY_STORAGE = 'datacollect_access_key'
+let client: SupabaseClient | null = null
+let clientKey: string | null = null
+
+export function getAccessKey(): string {
+  try {
+    return localStorage.getItem(KEY_STORAGE) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setAccessKey(key: string): void {
+  try {
+    localStorage.setItem(KEY_STORAGE, key.trim())
+  } catch {
+    // 隐私模式下无法持久化，当前页面仍然可用
+  }
+  client = null
+  clientKey = null
+  clearSnapshotCache()
+}
+
+export function clearAccessKey(): void {
+  try {
+    localStorage.removeItem(KEY_STORAGE)
+  } catch {
+    // 忽略
+  }
+  client = null
+  clientKey = null
+  clearSnapshotCache()
+}
+
+export function hasAccessKey(): boolean {
+  return Boolean(getAccessKey())
+}
+
+/** 每次密钥变化时重建客户端，把 x-api-key 作为全局请求头带上 */
+function getClient(): SupabaseClient | null {
+  if (!isCloud) return null
+  const key = getAccessKey()
+  if (!key) return null
+  if (client && clientKey === key) return client
+  client = createClient(url!, anonKey!, {
+    global: { headers: { 'x-api-key': key } },
+    auth: { persistSession: false },
+  })
+  clientKey = key
+  return client
+}
 
 let pending: Promise<CloudSnapshot> | null = null
 let loadedAt = 0
 const CACHE_MS = 30_000
 
-export async function requireSession() {
-  if (!supabase) throw new Error('当前为本地模式，无需登录')
-  const { data, error } = await supabase.auth.getSession()
-  if (error) throw error
-  if (!data.session) throw new Error('请先登录后再查看数据')
-  return data.session
+export async function requireAccess(): Promise<void> {
+  if (!isCloud) throw new Error('当前为本地模式，无需密钥')
+  if (!getAccessKey()) throw new Error('请先输入访问密钥')
 }
 
-/** 快照只能由已登录用户读取；RLS 是真正的权限边界，这里只是提前给出友好提示 */
+/** 快照由 RLS 保护：密钥无效时一行都拿不到 */
 export async function getSnapshot(): Promise<CloudSnapshot> {
-  await requireSession()
+  await requireAccess()
   const now = Date.now()
   if (pending && now - loadedAt < CACHE_MS) return pending
   pending = (async () => {
-    const { data, error } = await supabase!.from('web_snapshot').select('payload').eq('id', 1).single()
-    if (error) throw error
+    const current = getClient()!
+    const { data, error } = await current.from('web_snapshot').select('payload').eq('id', 1).single()
+    if (error) throw new Error(error.code === 'PGRST116' ? '访问密钥无效或已过期' : error.message)
     return JSON.parse((data as { payload: string }).payload) as CloudSnapshot
   })().catch((error: unknown) => {
     pending = null

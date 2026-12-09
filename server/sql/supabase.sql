@@ -120,9 +120,40 @@ create table if not exists cloud_heartbeat (
   last_run_at text not null
 );
 
+-- 访问密钥只存 SHA-256 哈希，明文只发给使用者
+create extension if not exists pgcrypto with schema extensions;
+create table if not exists api_keys (
+  key_hash text primary key,
+  label text,
+  enabled boolean not null default true,
+  created_at text not null default now()::text
+);
+
 grant usage on schema public to anon, authenticated, service_role;
-grant select on all tables in schema public to authenticated;
+grant select on all tables in schema public to anon, authenticated;
 grant all on all tables in schema public to service_role;
+
+-- 从请求头读取 x-api-key，哈希匹配即放行；security definer 让它能读取 api_keys
+create or replace function public.datacollect_key_ok()
+returns boolean
+language sql
+stable
+security definer
+set search_path = extensions, public
+as $$
+  select exists (
+    select 1 from public.api_keys k
+    where k.enabled
+      and k.key_hash = encode(
+        extensions.digest(
+          coalesce(nullif(current_setting('request.headers', true), '')::json->>'x-api-key', ''),
+          'sha256'
+        ),
+        'hex'
+      )
+  );
+$$;
+grant execute on function public.datacollect_key_ok() to anon, authenticated;
 
 alter table players enable row level security;
 alter table player_matches enable row level security;
@@ -137,9 +168,10 @@ alter table notification_settings enable row level security;
 alter table web_snapshot enable row level security;
 alter table cloud_heartbeat enable row level security;
 
--- allowed_users 不向前端开放，只由管理员在 Supabase 控制台维护
-revoke select on allowed_users from anon, authenticated;
+-- allowed_users / api_keys 不向前端开放，只由管理员在 Supabase 控制台维护
+revoke select on allowed_users, api_keys from anon, authenticated;
 alter table allowed_users enable row level security;
+alter table api_keys enable row level security;
 
 do $$
 declare
@@ -153,8 +185,11 @@ begin
   loop
     execute format('drop policy if exists invited_read on %I', t);
     execute format($p$
-      create policy invited_read on %I for select to authenticated
-      using (exists (select 1 from allowed_users where email = auth.email()))
+      create policy invited_read on %I for select to anon, authenticated
+      using (
+        public.datacollect_key_ok()
+        or (auth.uid() is not null and exists (select 1 from allowed_users where email = auth.email()))
+      )
     $p$, t);
   end loop;
 end

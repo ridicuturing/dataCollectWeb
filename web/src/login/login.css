@@ -1,4 +1,4 @@
-.login input[type="email"] {
+.login input {
   width: 100%;
   max-width: 420px;
   margin-bottom: 18px;
@@ -11,5 +11,17 @@
   outline: none;
 }
 
-.login input[type="email"]:focus { border-color: var(--accent); }
+.login input:focus { border-color: var(--accent); }
 .login .cta { margin-top: 4px; }
+
+.login .text-button {
+  display: block;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
