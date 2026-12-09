@@ -30,8 +30,8 @@ function normalize(value: unknown): string | number | null {
   return value as string | number
 }
 
-function placeholders(count: number): string {
-  return Array.from({ length: count }, (_, index) => `$${index + 1}`).join(', ')
+function placeholders(start: number, count: number): string {
+  return Array.from({ length: count }, (_, index) => `$${start + index + 1}`).join(', ')
 }
 
 export function createPostgresClient(connectionString: string): Client {
@@ -72,7 +72,7 @@ export async function pushToPostgres(db: DB, client: Client): Promise<void> {
       const chunkSize = Math.max(1, Math.floor(1000 / table.columns.length))
       for (let offset = 0; offset < rows.length; offset += chunkSize) {
         const chunk = rows.slice(offset, offset + chunkSize)
-        const text = `INSERT INTO ${table.name} (${table.columns.join(', ')}) VALUES ${chunk.map(() => `(${placeholders(table.columns.length)})`).join(', ')}`
+        const text = `INSERT INTO ${table.name} (${table.columns.join(', ')}) VALUES ${chunk.map((_, rowIndex) => `(${placeholders(rowIndex * table.columns.length, table.columns.length)})`).join(', ')}`
         const values = chunk.flatMap((row) => table.columns.map((column) => normalize(row[column])))
         await client.query(text, values)
       }
